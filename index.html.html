@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>평행사변형 넓이 구하기 복습 챌린지</title>
+    <!-- Tailwind CSS 사용 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome 아이콘 사용 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .canvas-container {
+            position: relative;
+            user-select: none;
+            touch-action: none;
+        }
+        .grid-bg {
+            background-image: linear-gradient(to right, #e2e8f0 1px, transparent 1px),
+                              linear-gradient(to bottom, #e2e8f0 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-800 font-sans flex flex-col">
+
+    <!-- 상단 헤더 -->
+    <header class="bg-gradient-to-r from-blue-600 to-indigo-700 text-white shadow-md py-4 px-6">
+        <div class="max-w-6xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-white/20 p-2 rounded-lg backdrop-blur-sm">
+                    <i class="fa-solid fa-shapes text-2xl text-amber-300"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight">평행사변형 넓이 복습 웹 앱</h1>
+                    <p class="text-xs text-blue-100">원하는 위치를 잘라 자유롭게 이동시키고 넓이를 직접 구해 보세요!</p>
+                </div>
+            </div>
+            <button id="reset-btn" class="bg-white/10 hover:bg-white/20 text-white border border-white/30 font-semibold py-2 px-4 rounded-xl shadow transition duration-200 flex items-center gap-2 text-sm">
+                <i class="fa-solid fa-arrows-rotate"></i> 새로운 문제 생성
+            </button>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1 w-full">
+        
+        <!-- 왼쪽/중앙: 실습 영역 (가로 2칸 차지) -->
+        <div class="lg:col-span-2 flex flex-col gap-4">
+            <!-- 단계 안내 바 -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3.5 px-4 flex justify-between items-center flex-wrap gap-2">
+                <div class="flex items-center gap-3">
+                    <span id="stage-badge" class="bg-blue-600 text-white text-xs font-bold px-3 py-1 rounded-full">1단계</span>
+                    <p id="status-text" class="text-sm font-semibold text-slate-700">자르고 싶은 위치를 조절한 뒤 [가위로 자르기]를 누르세요.</p>
+                </div>
+                <div class="flex gap-2">
+                    <button id="cut-action-btn" class="bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold py-1.5 px-3.5 rounded-lg shadow transition-colors flex items-center gap-1.5">
+                        <i class="fa-solid fa-scissors"></i> 가위로 자르기
+                    </button>
+                    <button id="retry-cut-btn" class="hidden bg-slate-600 hover:bg-slate-700 text-white text-xs font-bold py-1.5 px-3.5 rounded-lg shadow transition-colors flex items-center gap-1.5">
+                        <i class="fa-solid fa-reply"></i> 다시 자르기
+                    </button>
+                </div>
+            </div>
+
+            <!-- 메인 보드 -->
+            <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden flex flex-col">
+                <!-- 자르기 슬라이더 (1단계 활성화 - 1부터 전체 가로범위까지 자유 개방) -->
+                <div id="slider-container" class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center gap-4">
+                    <label for="cut-slider" class="text-xs font-bold text-slate-500 whitespace-nowrap uppercase">자르는 위치 조절:</label>
+                    <input type="range" id="cut-slider" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-rose-500" min="1" max="6" value="3">
+                    <span id="slider-val" class="font-mono font-bold text-rose-500 whitespace-nowrap bg-rose-50 px-2.5 py-1 rounded border border-rose-100 min-w-[3rem] text-center">X = 3</span>
+                </div>
+
+                <!-- 조각 선택 제어 장치 (2단계 활성화) -->
+                <div id="move-selector-container" class="hidden px-6 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                    <span class="text-xs font-bold text-slate-500 uppercase flex items-center gap-1">
+                        <i class="fa-solid fa-hand-pointer text-blue-500"></i> 이동할 조각 선택:
+                    </span>
+                    <div class="flex bg-slate-200 p-1 rounded-lg gap-1">
+                        <button id="btn-select-left" class="px-4 py-1.5 rounded-md text-xs font-bold bg-white text-blue-600 shadow-sm transition-all flex items-center gap-1">
+                            <span class="w-2 h-2 bg-blue-500 rounded-full"></span> 왼쪽 조각 이동하기
+                        </button>
+                        <button id="btn-select-right" class="px-4 py-1.5 rounded-md text-xs font-bold text-slate-600 hover:text-slate-800 transition-all flex items-center gap-1">
+                            <span class="w-2 h-2 bg-slate-400 rounded-full"></span> 오른쪽 조각 이동하기
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 캔버스 컨테이너 (모바일 가로스크롤 보완) -->
+                <div class="p-4 flex justify-center items-center bg-slate-100/30 min-h-[350px] overflow-x-auto">
+                    <div id="canvas-wrapper" class="canvas-container w-[600px] h-[320px] bg-white rounded-xl border-2 border-slate-300 shadow-inner grid-bg relative overflow-hidden flex-shrink-0">
+                        
+                        <!-- 가이드라인 그리기용 SVG 레이어 -->
+                        <svg id="svg-layer" class="absolute inset-0 w-full h-full pointer-events-none z-20">
+                        </svg>
+
+                        <!-- 드래그할 조각 (동적으로 바뀜) -->
+                        <div id="movable-piece" class="absolute cursor-grab active:cursor-grabbing transition-shadow hover:shadow-md hidden" style="z-index: 10;">
+                            <canvas id="piece-canvas"></canvas>
+                        </div>
+
+                        <!-- 고정될 조각 (동적으로 바뀜) -->
+                        <div id="static-piece" class="absolute pointer-events-none hidden">
+                            <canvas id="static-canvas"></canvas>
+                        </div>
+
+                        <!-- 자르기 전 원본 평행사변형 레이어 -->
+                        <canvas id="main-canvas" class="absolute inset-0 w-full h-full"></canvas>
+
+                        <!-- 합체 정답 영역 가이드 -->
+                        <div id="snap-target-highlight" class="absolute border-2 border-dashed border-emerald-500 bg-emerald-500/5 rounded-lg pointer-events-none hidden" style="display: none !important;"></div>
+                    </div>
+                </div>
+
+                <!-- 캔버스 정보 바 -->
+                <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-between text-xs text-slate-500 font-medium">
+                    <div class="flex items-center gap-1.5">
+                        <span class="inline-block w-2.5 h-2.5 bg-slate-300 rounded-sm"></span>
+                        <span>모눈 한 칸 = 1cm</span>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-rose-500 border-t border-dashed"></span> 자르는 선</span>
+                        <span class="flex items-center gap-1"><span class="w-3 h-3 bg-blue-500/20 border border-blue-500 rounded"></span> 움직이는 조각</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 오른쪽: 복습 기록 및 퀴즈 패널 (1칸 차지) -->
+        <div class="flex flex-col gap-4">
+            <!-- 연속 정답 기록 (Gamification) -->
+            <div class="bg-gradient-to-br from-slate-800 to-slate-900 text-white p-4 rounded-2xl shadow-md border border-slate-700 flex justify-around items-center">
+                <div class="text-center">
+                    <span class="text-xs text-slate-400 block mb-0.5">최고 연속 기록</span>
+                    <span class="text-xl font-black text-amber-400 flex items-center justify-center gap-1">
+                        🏆 <span id="lbl-best-streak">0</span>
+                    </span>
+                </div>
+                <div class="h-8 w-px bg-slate-700"></div>
+                <div class="text-center">
+                    <span class="text-xs text-slate-400 block mb-0.5">현재 연속 기록</span>
+                    <span class="text-xl font-black text-rose-500 flex items-center justify-center gap-1">
+                        🔥 <span id="lbl-streak">0</span>
+                    </span>
+                </div>
+                <div class="h-8 w-px bg-slate-700"></div>
+                <div class="text-center">
+                    <span class="text-xs text-slate-400 block mb-0.5">해결한 문제</span>
+                    <span class="text-xl font-black text-blue-400 flex items-center justify-center gap-1">
+                        ⭐ <span id="lbl-solved">0</span>
+                    </span>
+                </div>
+            </div>
+
+            <!-- 실전 넓이 퀴즈 -->
+            <div class="bg-white p-5 rounded-2xl shadow-md border border-slate-200 flex-1 flex flex-col justify-between">
+                <div>
+                    <h2 class="text-base font-bold text-slate-900 border-b pb-3 mb-4 flex items-center justify-between">
+                        <span class="flex items-center gap-1.5">
+                            <i class="fa-solid fa-calculator text-blue-500"></i> 직접 세어 넓이 구하기
+                        </span>
+                        <button id="hint-btn" class="text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 font-semibold py-1 px-2.5 rounded-md transition-colors flex items-center gap-1">
+                            <i class="fa-regular fa-lightbulb"></i> 눈금 가이드
+                        </button>
+                    </h2>
+                    
+                    <div class="space-y-4">
+                        <!-- 직접 기입하는 문제 상황 조건판 -->
+                        <div class="bg-slate-50 p-4 rounded-xl border border-slate-100 text-sm space-y-4">
+                            <!-- 밑변 입력 -->
+                            <div>
+                                <label for="input-base" class="text-xs font-bold text-slate-600 block mb-1">① 도형의 밑변의 길이는 몇 칸인가요?</label>
+                                <div class="relative rounded-lg shadow-sm">
+                                    <input type="number" id="input-base" class="block w-full rounded-lg border border-slate-300 py-1.5 px-3 focus:border-blue-500 focus:outline-none font-bold text-slate-800" placeholder="직접 눈금을 세어 입력하세요">
+                                    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
+                                        <span class="text-slate-400 text-xs font-bold">cm</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <!-- 높이 입력 -->
+                            <div>
+                                <label for="input-height" class="text-xs font-bold text-slate-600 block mb-1">② 도형의 높이는 몇 칸인가요?</label>
+                                <div class="relative rounded-lg shadow-sm">
+                                    <input type="number" id="input-height" class="block w-full rounded-lg border border-slate-300 py-1.5 px-3 focus:border-blue-500 focus:outline-none font-bold text-slate-800" placeholder="직접 눈금을 세어 입력하세요">
+                                    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
+                                        <span class="text-slate-400 text-xs font-bold">cm</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 최종 넓이 입력 폼 -->
+                        <div>
+                            <label for="ans-area" class="text-xs font-bold text-slate-500 block mb-1.5">③ 직사각형으로 바꾼 최종 넓이:</label>
+                            <div class="relative rounded-xl shadow-sm">
+                                <input type="number" id="ans-area" class="block w-full rounded-xl border-2 border-slate-200 py-3 pl-4 pr-12 focus:border-blue-500 focus:outline-none text-lg font-bold text-blue-900" placeholder="답을 입력하세요">
+                                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4">
+                                    <span class="text-slate-400 font-bold">㎠</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 실시간 결과 피드백 창 -->
+                        <div id="feedback-box" class="hidden p-3 rounded-xl text-center font-bold text-xs transition-all duration-300">
+                            <span id="feedback-msg"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-6">
+                    <button id="submit-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 px-4 rounded-xl shadow transition duration-200 flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-check"></i> 채점 및 정답 확인
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 피드백용 전면 모달 -->
+    <div id="custom-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden opacity-0 transition-opacity duration-300">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 m-4 shadow-2xl transform scale-95 transition-transform duration-300">
+            <div class="text-center">
+                <div id="modal-icon-container" class="mx-auto flex items-center justify-center h-12 w-12 rounded-full mb-4">
+                    <i id="modal-icon" class="text-2xl"></i>
+                </div>
+                <h3 id="modal-title" class="text-lg font-bold text-slate-900 mb-2">알림</h3>
+                <p id="modal-message" class="text-sm text-slate-600 mb-6">여기에 메시지가 들어갑니다.</p>
+                <button id="modal-close-btn" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2 px-4 rounded-xl transition duration-200">
+                    확인
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 로직 스크립트 -->
+    <script>
+        // 기본 레이아웃 변수 고정 (15칸으로 스케일 업 하여 양방향 안전지대 확보)
+        const GRID_SIZE = 40;
+        const GRID_COLS = 15;
+        const GRID_ROWS = 8;
+        const cw = 600;
+        const ch = 320;
+
+        // 고정적인 캔버스 오프셋 (양방향 대칭 이동을 위한 정밀 좌표)
+        let originX = 4;
+        let originY = 5;
+
+        // 동적으로 변화할 문제 크기 변수 (5cm, 4cm, 2cm 수준으로 안전 스케일링 고정)
+        let currentBase = 5;
+        let currentHeight = 4;
+        let currentTilt = 2;
+        let currentCutX = 2;
+
+        // 드래그 방향 지시 상태 ('left-to-right' | 'right-to-left')
+        let moveDirection = 'left-to-right';
+
+        // 인터랙션 제어 변수
+        let isDragging = false;
+        let dragOffset = { x: 0, y: 0 };
+        let piecePos = { x: 0, y: 0 };
+        let pieceHomePos = { x: 0, y: 0 };
+        let targetSnapPos = { x: 0, y: 0 };
+
+        let hasCut = false;
+        let hasSnapped = false;
+        let isRectangleSnapped = false; // 직사각형이 완성되었는지 저장하는 불리언 플래그
+        let hintMode = false;
+
+        // 로컬 저장소를 연동한 게임 통계
+        let solvedCount = parseInt(localStorage.getItem('solvedCount_bi')) || 0;
+        let streak = parseInt(localStorage.getItem('streak_bi')) || 0;
+        let bestStreak = parseInt(localStorage.getItem('bestStreak_bi')) || 0;
+
+        // 엘리먼트 맵핑
+        const mainCanvas = document.getElementById('main-canvas');
+        const pieceCanvas = document.getElementById('piece-canvas');
+        const staticCanvas = document.getElementById('static-canvas');
+        
+        const mainCtx = mainCanvas.getContext('2d');
+        const pieceCtx = pieceCanvas.getContext('2d');
+        const staticCtx = staticCanvas.getContext('2d');
+
+        const movablePiece = document.getElementById('movable-piece');
+        const staticPiece = document.getElementById('static-piece');
+        const snapHighlight = document.getElementById('snap-target-highlight');
+
+        const cutSlider = document.getElementById('cut-slider');
+        const sliderVal = document.getElementById('slider-val');
+        const sliderContainer = document.getElementById('slider-container');
+        const moveSelectorContainer = document.getElementById('move-selector-container');
+
+        const btnSelectLeft = document.getElementById('btn-select-left');
+        const btnSelectRight = document.getElementById('btn-select-right');
+
+        const stageBadge = document.getElementById('stage-badge');
+        const statusText = document.getElementById('status-text');
+        const cutActionBtn = document.getElementById('cut-action-btn');
+        const retryCutBtn = document.getElementById('retry-cut-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const hintBtn = document.getElementById('hint-btn');
+
+        const inputBase = document.getElementById('input-base');
+        const inputHeight = document.getElementById('input-height');
+        const ansArea = document.getElementById('ans-area');
+        const feedbackBox = document.getElementById('feedback-box');
+        const feedbackMsg = document.getElementById('feedback-msg');
+        const submitBtn = document.getElementById('submit-btn');
+
+        // 점수 기록 엘리먼트
+        const lblSolved = document.getElementById('lbl-solved');
+        const lblStreak = document.getElementById('lbl-streak');
+        const lblBestStreak = document.getElementById('lbl-best-streak');
+
+        // 모달 관련
+        const customModal = document.getElementById('custom-modal');
+        const modalIconContainer = document.getElementById('modal-icon-container');
+        const modalIcon = document.getElementById('modal-icon');
+        const modalTitle = document.getElementById('modal-title');
+        const modalMessage = document.getElementById('modal-message');
+        const modalCloseBtn = document.getElementById('modal-close-btn');
+
+        // 캔버스 크기 초기화
+        mainCanvas.width = cw;
+        mainCanvas.height = ch;
+
+        function getRandomInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        function updateScoreboard() {
+            lblSolved.innerText = solvedCount;
+            lblStreak.innerText = streak;
+            lblBestStreak.innerText = bestStreak;
+
+            localStorage.setItem('solvedCount_bi', solvedCount);
+            localStorage.setItem('streak_bi', streak);
+            localStorage.setItem('bestStreak_bi', bestStreak);
+        }
+
+        // 모달 제어 함수
+        function showModal(title, message, type = 'success') {
+            modalTitle.innerText = title;
+            modalMessage.innerText = message;
+            modalIconContainer.className = "mx-auto flex items-center justify-center h-12 w-12 rounded-full mb-4";
+            
+            if (type === 'success') {
+                modalIconContainer.classList.add('bg-emerald-100', 'text-emerald-600');
+                modalIcon.className = "fa-solid fa-circle-check text-2xl";
+            } else if (type === 'error') {
+                modalIconContainer.classList.add('bg-rose-100', 'text-rose-600');
+                modalIcon.className = "fa-solid fa-circle-xmark text-2xl";
+            } else {
+                modalIconContainer.classList.add('bg-blue-100', 'text-blue-600');
+                modalIcon.className = "fa-solid fa-circle-info text-2xl";
+            }
+
+            customModal.classList.remove('hidden');
+            setTimeout(() => {
+                customModal.classList.remove('opacity-0');
+                customModal.querySelector('div').classList.remove('scale-95');
+            }, 50);
+        }
+
+        function closeModal() {
+            customModal.classList.add('opacity-0');
+            customModal.querySelector('div').classList.add('scale-95');
+            setTimeout(() => {
+                customModal.classList.add('hidden');
+            }, 300);
+        }
+        modalCloseBtn.addEventListener('click', closeModal);
+
+        // 평행사변형 그리기 헬퍼
+        function drawParallelogramPath(ctx, offsetX, offsetY) {
+            const p1 = { x: (originX * GRID_SIZE) + offsetX, y: (originY * GRID_SIZE) + offsetY };
+            const p2 = { x: ((originX + currentBase) * GRID_SIZE) + offsetX, y: (originY * GRID_SIZE) + offsetY };
+            const p3 = { x: ((originX + currentBase + currentTilt) * GRID_SIZE) + offsetX, y: ((originY - currentHeight) * GRID_SIZE) + offsetY };
+            const p4 = { x: ((originX + currentTilt) * GRID_SIZE) + offsetX, y: ((originY - currentHeight) * GRID_SIZE) + offsetY };
+
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.lineTo(p3.x, p3.y);
+            ctx.lineTo(p4.x, p4.y);
+            ctx.closePath();
+        }
+
+        // 평행사변형 메인 렌더링
+        function drawOriginalParallelogram() {
+            mainCtx.clearRect(0, 0, cw, ch);
+
+            mainCtx.save();
+            drawParallelogramPath(mainCtx, 0, 0);
+            mainCtx.fillStyle = 'rgba(59, 130, 246, 0.2)';
+            mainCtx.fill();
+            mainCtx.restore();
+
+            // 내부 그리드 격자 정렬선 드로잉 (클리핑 패스 활용)
+            mainCtx.save();
+            drawParallelogramPath(mainCtx, 0, 0);
+            mainCtx.clip();
+
+            mainCtx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
+            mainCtx.lineWidth = 1.5;
+            for (let x = 0; x <= cw; x += GRID_SIZE) {
+                mainCtx.beginPath();
+                mainCtx.moveTo(x, 0);
+                mainCtx.lineTo(x, ch);
+                mainCtx.stroke();
+            }
+            for (let y = 0; y <= ch; y += GRID_SIZE) {
+                mainCtx.beginPath();
+                mainCtx.moveTo(0, y);
+                mainCtx.lineTo(cw, y);
+                mainCtx.stroke();
+            }
+            mainCtx.restore();
+
+            // 외각 파란 테두리선
+            mainCtx.save();
+            drawParallelogramPath(mainCtx, 0, 0);
+            mainCtx.strokeStyle = '#2563eb';
+            mainCtx.lineWidth = 3;
+            mainCtx.stroke();
+            mainCtx.restore();
+        }
+
+        // 점선 가이드 및 힌트 오버레이
+        function drawSvgGuidelines() {
+            const svg = document.getElementById('svg-layer');
+            svg.innerHTML = '';
+
+            if (hasCut) return;
+
+            const cutGridX = originX + currentCutX;
+            const cutPxX = cutGridX * GRID_SIZE;
+            const bottomY = originY * GRID_SIZE;
+            const topY = (originY - currentHeight) * GRID_SIZE;
+
+            // 자르는 수직 절단 가이드라인
+            const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            line.setAttribute('x1', cutPxX);
+            line.setAttribute('y1', topY);
+            line.setAttribute('x2', cutPxX);
+            line.setAttribute('y2', bottomY);
+            line.setAttribute('stroke', '#f43f5e');
+            line.setAttribute('stroke-width', '3');
+            line.setAttribute('stroke-dasharray', '6,4');
+            svg.appendChild(line);
+
+            // 가위 아이콘 달기
+            const scObj = document.createElementNS('http://www.w3.org/2000/svg', 'foreignObject');
+            scObj.setAttribute('x', cutPxX - 12);
+            scObj.setAttribute('y', topY - 24);
+            scObj.setAttribute('width', '24');
+            scObj.setAttribute('height', '24');
+            scObj.innerHTML = `<i class="fa-solid fa-scissors text-rose-500 text-lg drop-shadow"></i>`;
+            svg.appendChild(scObj);
+
+            if (hintMode) {
+                // 밑변 보조 치수선
+                const b1 = originX * GRID_SIZE;
+                const b2 = (originX + currentBase) * GRID_SIZE;
+                const by = bottomY + 20;
+
+                const baseArrow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                baseArrow.setAttribute('d', `M ${b1} ${by} L ${b2} ${by} M ${b1} ${by-5} L ${b1} ${by+5} M ${b2} ${by-5} L ${b2} ${by+5}`);
+                baseArrow.setAttribute('stroke', '#0284c7');
+                baseArrow.setAttribute('stroke-width', '2');
+                svg.appendChild(baseArrow);
+
+                const baseText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                baseText.setAttribute('x', (b1 + b2) / 2);
+                baseText.setAttribute('y', by + 18);
+                baseText.setAttribute('fill', '#0284c7');
+                baseText.setAttribute('font-size', '12');
+                baseText.setAttribute('font-weight', 'bold');
+                baseText.setAttribute('text-anchor', 'middle');
+                baseText.textContent = `밑변: ${currentBase}칸 (cm)`;
+                svg.appendChild(baseText);
+
+                // 높이 보조 치수선
+                const hy = topY + (bottomY - topY) / 2;
+                const heightArrow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                heightArrow.setAttribute('d', `M ${cutPxX - 15} ${topY} L ${cutPxX - 15} ${bottomY} M ${cutPxX - 20} ${topY} L ${cutPxX - 10} ${topY} M ${cutPxX - 20} ${bottomY} L ${cutPxX - 10} ${bottomY}`);
+                heightArrow.setAttribute('stroke', '#ea580c');
+                heightArrow.setAttribute('stroke-width', '2');
+                svg.appendChild(heightArrow);
+
+                const heightText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                heightText.setAttribute('x', cutPxX - 25);
+                heightText.setAttribute('y', hy + 4);
+                heightText.setAttribute('fill', '#ea580c');
+                heightText.setAttribute('font-size', '12');
+                heightText.setAttribute('font-weight', 'bold');
+                heightText.setAttribute('text-anchor', 'end');
+                heightText.textContent = `높이: ${currentHeight}칸 (cm)`;
+                svg.appendChild(heightText);
+            }
+        }
+
+        // 절단 캔버스 전용 렌더러
+        function renderCutPiece(ctx, offsetX, offsetY, clipW, clipH, isMovable = false) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, clipW, clipH);
+            ctx.clip();
+
+            ctx.clearRect(0, 0, clipW, clipH);
+
+            ctx.save();
+            drawParallelogramPath(ctx, offsetX, offsetY);
+            ctx.fillStyle = isMovable ? 'rgba(59, 130, 246, 0.4)' : 'rgba(37, 99, 235, 0.2)';
+            ctx.fill();
+            ctx.restore();
+
+            // 클리핑 내 격자 복원
+            ctx.save();
+            drawParallelogramPath(ctx, offsetX, offsetY);
+            ctx.clip();
+
+            ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
+            ctx.lineWidth = 1.5;
+            for (let k = -20; k <= 30; k++) {
+                const lx = k * GRID_SIZE + offsetX;
+                ctx.beginPath();
+                ctx.moveTo(lx, -50);
+                ctx.lineTo(lx, ch + 50);
+                ctx.stroke();
+            }
+            for (let k = -10; k <= 20; k++) {
+                const ly = k * GRID_SIZE + offsetY;
+                ctx.beginPath();
+                ctx.moveTo(-50, ly);
+                ctx.lineTo(cw + 50, ly);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            // 윤곽선 복구
+            ctx.save();
+            drawParallelogramPath(ctx, offsetX, offsetY);
+            ctx.strokeStyle = isMovable ? '#2563eb' : '#1e40af';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.restore();
+
+            // 절단 마감면 수직 점선칠하기
+            ctx.save();
+            ctx.strokeStyle = '#f43f5e';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            if (isMovable) {
+                if (moveDirection === 'left-to-right') {
+                    ctx.moveTo(clipW, 0);
+                    ctx.lineTo(clipW, clipH);
+                } else {
+                    ctx.moveTo(0, 0);
+                    ctx.lineTo(0, clipH);
+                }
+            } else {
+                if (moveDirection === 'left-to-right') {
+                    ctx.moveTo(0, 0);
+                    ctx.lineTo(0, clipH);
+                } else {
+                    ctx.moveTo(clipW, 0);
+                    ctx.lineTo(clipW, clipH);
+                }
+            }
+            ctx.stroke();
+            ctx.restore();
+
+            ctx.restore();
+        }
+
+        // 2단계: 양방향 지원 다이나믹 조각 계산기
+        function updatePiecesAfterCut() {
+            const xOffset = originX * GRID_SIZE;
+            const topY = (originY - currentHeight) * GRID_SIZE;
+            const heightPx = currentHeight * GRID_SIZE;
+            const cutPx = currentCutX * GRID_SIZE;
+
+            // 이동 방향별 구조 분할 정의
+            if (moveDirection === 'left-to-right') {
+                // 1. 왼쪽 조각을 잡아 오른쪽으로 붙이기
+                const pieceW = cutPx;
+                const pieceH = heightPx;
+
+                pieceCanvas.width = pieceW;
+                pieceCanvas.height = pieceH;
+                renderCutPiece(pieceCtx, -originX * GRID_SIZE, -topY, pieceW, pieceH, true);
+
+                const staticW = (currentBase + currentTilt - currentCutX) * GRID_SIZE;
+                const staticH = heightPx;
+
+                staticCanvas.width = staticW;
+                staticCanvas.height = staticH;
+                renderCutPiece(staticCtx, -(originX + currentCutX) * GRID_SIZE, -topY, staticW, staticH, false);
+
+                // 고정 타겟 배치
+                staticPiece.style.left = `${xOffset + cutPx}px`;
+                staticPiece.style.top = `${topY}px`;
+
+                // 조각 홈 좌표와 최종 목적지
+                pieceHomePos = { x: xOffset, y: topY };
+                targetSnapPos = { x: xOffset + (currentBase * GRID_SIZE), y: topY };
+
+                snapHighlight.style.width = `${pieceW}px`;
+                snapHighlight.style.height = `${pieceH}px`;
+                snapHighlight.style.left = `${targetSnapPos.x}px`;
+                snapHighlight.style.top = `${targetSnapPos.y}px`;
+
+            } else {
+                // 2. 오른쪽 조각을 잡아 왼쪽으로 붙이기
+                const pieceW = (currentBase + currentTilt - currentCutX) * GRID_SIZE;
+                const pieceH = heightPx;
+
+                pieceCanvas.width = pieceW;
+                pieceCanvas.height = pieceH;
+                renderCutPiece(pieceCtx, -(originX + currentCutX) * GRID_SIZE, -topY, pieceW, pieceH, true);
+
+                const staticW = cutPx;
+                const staticH = heightPx;
+
+                staticCanvas.width = staticW;
+                staticCanvas.height = staticH;
+                renderCutPiece(staticCtx, -originX * GRID_SIZE, -topY, staticW, staticH, false);
+
+                // 고정 타겟 배치
+                staticPiece.style.left = `${xOffset}px`;
+                staticPiece.style.top = `${topY}px`;
+
+                // 조각 홈 좌표와 최종 목적지
+                pieceHomePos = { x: xOffset + cutPx, y: topY };
+                targetSnapPos = { x: xOffset + cutPx - (currentBase * GRID_SIZE), y: topY };
+
+                snapHighlight.style.width = `${pieceW}px`;
+                snapHighlight.style.height = `${pieceH}px`;
+                snapHighlight.style.left = `${targetSnapPos.x}px`;
+                snapHighlight.style.top = `${targetSnapPos.y}px`;
+            }
+
+            // 스냅 완료 상태가 아니면 원래 위치로 조각 셋팅
+            if (!hasSnapped) {
+                piecePos = { ...pieceHomePos };
+                movablePiece.style.left = `${piecePos.x}px`;
+                movablePiece.style.top = `${piecePos.y}px`;
+                movablePiece.classList.remove('hidden');
+                staticPiece.classList.remove('hidden');
+                /* snapHighlight.classList.remove('hidden'); */
+            } else {
+                // 이미 성공하여 전환된 경우에는 바르게 정렬시킴
+                piecePos = { ...targetSnapPos };
+                movablePiece.style.left = `${piecePos.x}px`;
+                movablePiece.style.top = `${piecePos.y}px`;
+                snapHighlight.classList.add('hidden');
+            }
+        }
+
+        // 1단계 -> 2단계 자르기 액션 가동
+        function executeCut() {
+            hasCut = true;
+            hintMode = false;
+
+            stageBadge.className = "bg-amber-500 text-white text-xs font-bold px-3 py-1 rounded-full";
+            stageBadge.innerText = "2단계";
+            statusText.innerText = "선택한 조각을 마우스나 손가락으로 드래그하여 반대편 빗면에 대어 보세요!";
+
+            sliderContainer.classList.add('hidden');
+            moveSelectorContainer.classList.remove('hidden');
+            cutActionBtn.classList.add('hidden');
+            retryCutBtn.classList.remove('hidden');
+
+            document.getElementById('svg-layer').innerHTML = '';
+            mainCtx.clearRect(0, 0, cw, ch);
+
+            // 최초 자르고 난 조작 배치 동기화
+            updatePiecesAfterCut();
+        }
+
+        // 조각 선택 탭 제어리스너
+        btnSelectLeft.addEventListener('click', () => {
+            if (moveDirection === 'left-to-right') return;
+            moveDirection = 'left-to-right';
+            
+            btnSelectLeft.className = "px-4 py-1.5 rounded-md text-xs font-bold bg-white text-blue-600 shadow-sm transition-all flex items-center gap-1";
+            btnSelectRight.className = "px-4 py-1.5 rounded-md text-xs font-bold text-slate-600 hover:text-slate-800 transition-all flex items-center gap-1";
+            
+            // 드래그 진행 상황 원복 후 재배치
+            hasSnapped = false;
+            isRectangleSnapped = false;
+            movablePiece.style.filter = "none";
+            updatePiecesAfterCut();
+        });
+
+        btnSelectRight.addEventListener('click', () => {
+            if (moveDirection === 'right-to-left') return;
+            moveDirection = 'right-to-left';
+
+            btnSelectRight.className = "px-4 py-1.5 rounded-md text-xs font-bold bg-white text-blue-600 shadow-sm transition-all flex items-center gap-1";
+            btnSelectLeft.className = "px-4 py-1.5 rounded-md text-xs font-bold text-slate-600 hover:text-slate-800 transition-all flex items-center gap-1";
+            
+            hasSnapped = false;
+            isRectangleSnapped = false;
+            movablePiece.style.filter = "none";
+            updatePiecesAfterCut();
+        });
+
+        // 새로운 무작위 문제 빌드 및 초기화
+        function initProblem() {
+            // 기하 스케일링 설정 (수정됨: 사용자의 요청 범위 반영)
+            currentBase = getRandomInt(2, 8);
+            currentHeight = getRandomInt(2, 5);
+            currentTilt = getRandomInt(1, 4);
+
+            // 도형이 화면 중앙에 알맞게 배치되도록 격자 배치(Origin) 동적 계산
+            originX = Math.max(1, Math.floor((GRID_COLS - (currentBase + currentTilt)) / 2));
+            originY = Math.min(GRID_ROWS - 1, currentHeight + 2);
+
+            // 자르기 범위를 완전히 오픈 (1부터 도형의 최대 너비 끝인 currentBase + currentTilt - 1 까지)
+            const maxCutLimit = currentBase + currentTilt - 1;
+            cutSlider.min = 1;
+            cutSlider.max = maxCutLimit;
+            // 초기 슬라이더 선택값 지정
+            cutSlider.value = Math.floor(maxCutLimit / 2) || 3;
+            currentCutX = parseInt(cutSlider.value);
+            sliderVal.innerText = `X = ${currentCutX}`;
+
+            // 입력창들 비우기
+            inputBase.value = '';
+            inputHeight.value = '';
+            ansArea.value = '';
+
+            feedbackBox.className = "hidden p-3 rounded-xl text-center font-bold text-xs transition-all";
+            feedbackMsg.innerText = '';
+
+            hasCut = false;
+            hasSnapped = false;
+            isRectangleSnapped = false;
+            isDragging = false;
+            hintMode = false;
+            moveDirection = 'left-to-right';
+
+            btnSelectLeft.className = "px-4 py-1.5 rounded-md text-xs font-bold bg-white text-blue-600 shadow-sm transition-all flex items-center gap-1";
+            btnSelectRight.className = "px-4 py-1.5 rounded-md text-xs font-bold text-slate-600 hover:text-slate-800 transition-all flex items-center gap-1";
+
+            movablePiece.classList.add('hidden');
+            movablePiece.style.filter = "none";
+            staticPiece.classList.add('hidden');
+            snapHighlight.classList.add('hidden');
+            
+            sliderContainer.classList.remove('hidden');
+            moveSelectorContainer.classList.add('hidden');
+            retryCutBtn.classList.add('hidden');
+            cutActionBtn.classList.remove('hidden');
+
+            hintBtn.innerText = "눈금 가이드";
+            hintBtn.className = "text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 font-semibold py-1 px-2.5 rounded-md transition-colors flex items-center gap-1";
+
+            stageBadge.className = "bg-blue-600 text-white text-xs font-bold px-3 py-1 rounded-full";
+            stageBadge.innerText = "1단계";
+            statusText.innerText = "자르고 싶은 수직 위치를 조절한 후 [가위로 자르기]를 누르세요.";
+
+            drawOriginalParallelogram();
+            drawSvgGuidelines();
+            updateScoreboard();
+        }
+
+        // 드래그앤드롭 공용 제어기
+        function onDragStart(clientX, clientY) {
+            if (!hasCut || hasSnapped) return;
+            isDragging = true;
+            
+            const rect = movablePiece.getBoundingClientRect();
+            dragOffset.x = clientX - rect.left;
+            dragOffset.y = clientY - rect.top;
+            movablePiece.style.cursor = 'grabbing';
+        }
+
+        function onDragMove(clientX, clientY) {
+            if (!isDragging) return;
+
+            const containerRect = document.getElementById('canvas-wrapper').getBoundingClientRect();
+            let newX = clientX - containerRect.left - dragOffset.x;
+            let newY = clientY - containerRect.top - dragOffset.y;
+
+            // 캔버스 이탈 방지
+            const maxW = cw - movablePiece.offsetWidth + 20;
+            const maxH = ch - movablePiece.offsetHeight + 20;
+            newX = Math.max(-20, Math.min(newX, maxW));
+            newY = Math.max(-20, Math.min(newY, maxH));
+
+            piecePos.x = newX;
+            piecePos.y = newY;
+
+            movablePiece.style.left = `${newX}px`;
+            movablePiece.style.top = `${newY}px`;
+
+            // 자석 스냅 존 감지 시 타겟박스 색변화
+            const dist = Math.hypot(piecePos.x - targetSnapPos.x, piecePos.y - targetSnapPos.y);
+            if (dist < 25) {
+                snapHighlight.className = "absolute border-2 border-dashed border-emerald-500 bg-emerald-500/30 rounded-lg pointer-events-none";
+            } else {
+                snapHighlight.className = "absolute border-2 border-dashed border-emerald-500 bg-emerald-500/5 rounded-lg pointer-events-none";
+            }
+        }
+
+        function onDragEnd() {
+            if (!isDragging) return;
+            isDragging = false;
+            movablePiece.style.cursor = 'grab';
+
+            const dist = Math.hypot(piecePos.x - targetSnapPos.x, piecePos.y - targetSnapPos.y);
+            
+            if (dist < 25) {
+                // 스냅 결합 실행
+                piecePos = { ...targetSnapPos };
+                movablePiece.style.left = `${piecePos.x}px`;
+                movablePiece.style.top = `${piecePos.y}px`;
+                
+                hasSnapped = true;
+                snapHighlight.classList.add('hidden');
+                movablePiece.style.filter = "drop-shadow(0 4px 6px rgba(0,0,0,0.1))";
+
+                // 기하학적 유효성 검사 (X가 기울어짐 이상, 밑변 길이 이하일 때만 수직선이 위아래 모두 통과함)
+                const isRectangle = (currentCutX >= currentTilt && currentCutX <= currentBase);
+
+                if (isRectangle) {
+                    isRectangleSnapped = true;
+                    stageBadge.className = "bg-emerald-600 text-white text-xs font-bold px-3 py-1 rounded-full";
+                    stageBadge.innerText = "성공!";
+                    statusText.innerText = "직사각형 완성 완료! 우측 퀴즈 보드에서 밑변, 높이, 최종 넓이를 풀어보세요.";
+                    showModal("도형 결합 성공!", "조각을 반대편에 밀어붙여 완벽한 직사각형을 만들었습니다! 이제 치수를 입력해 정답을 맞혀보세요.", "success");
+                } else {
+                    isRectangleSnapped = false;
+                    stageBadge.className = "bg-rose-600 text-white text-xs font-bold px-3 py-1 rounded-full";
+                    stageBadge.innerText = "실패";
+                    statusText.innerText = "⚠️ 직사각형이 아닙니다! [다시 자르기]를 누르고 다른 위치를 잘라보세요.";
+                    showModal("직사각형이 아닙니다!", "자른 조각을 옮겨 붙였지만 직사각형이 만들어지지 않았습니다. 수직으로 자르는 선이 평행사변형의 위 아랫변을 모두 수직으로 통과하도록 [다시 자르기]를 눌러 다른 위치를 잘라보세요.", "error");
+                }
+            }
+        }
+
+        // 입력 반응
+        cutSlider.addEventListener('input', (e) => {
+            currentCutX = parseInt(e.target.value);
+            sliderVal.innerText = `X = ${currentCutX}`;
+            drawSvgGuidelines();
+        });
+
+        cutActionBtn.addEventListener('click', executeCut);
+        retryCutBtn.addEventListener('click', initProblem);
+        resetBtn.addEventListener('click', initProblem);
+
+        // 마우스 및 모바일 터치 이벤트
+        movablePiece.addEventListener('mousedown', (e) => onDragStart(e.clientX, e.clientY));
+        window.addEventListener('mousemove', (e) => onDragMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', onDragEnd);
+
+        movablePiece.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) onDragStart(e.touches[0].clientX, e.touches[0].clientY);
+        });
+        window.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 0) onDragMove(e.touches[0].clientX, e.touches[0].clientY);
+        });
+        window.addEventListener('touchend', onDragEnd);
+
+        // 치수 가이드라인 켜고 끄기
+        hintBtn.addEventListener('click', () => {
+            hintMode = !hintMode;
+            if (hintMode) {
+                hintBtn.innerText = "가이드 숨기기";
+                hintBtn.className = "text-xs bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold py-1 px-2.5 rounded-md transition-colors flex items-center gap-1";
+            } else {
+                hintBtn.innerText = "눈금 가이드";
+                hintBtn.className = "text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 font-semibold py-1 px-2.5 rounded-md transition-colors flex items-center gap-1";
+            }
+            drawSvgGuidelines();
+        });
+
+        // 퀴즈 3중 검증 채점 시스템
+        submitBtn.addEventListener('click', () => {
+            // 1. 결합 여부 자체 검사
+            if (!hasSnapped) {
+                showModal("도형 변환 미완료", "평행사변형을 먼저 가위로 자르고 조각을 이동시켜 조립한 후에 채점해 보세요!", "info");
+                return;
+            }
+
+            // 2. 직사각형 완성 조건 최종 검사 (직사각형이 아닐 경우 퀴즈 채점 차단)
+            if (!isRectangleSnapped) {
+                showModal("도형 오류", "만들어진 도형이 직사각형이 아닙니다! 올바른 직사각형을 만든 후에 채점할 수 있습니다. [다시 자르기]를 누르세요.", "error");
+                return;
+            }
+
+            const userBaseVal = inputBase.value.trim();
+            const userHeightVal = inputHeight.value.trim();
+            const userAreaVal = ansArea.value.trim();
+
+            if (userBaseVal === '' || userHeightVal === '' || userAreaVal === '') {
+                showModal("미완료", "밑변, 높이, 넓이를 모두 기입해 주세요.", "info");
+                return;
+            }
+
+            const parsedBase = parseInt(userBaseVal);
+            const parsedHeight = parseInt(userHeightVal);
+            const parsedArea = parseInt(userAreaVal);
+
+            const correctArea = currentBase * currentHeight;
+
+            feedbackBox.classList.remove('hidden');
+
+            // 1단계: 밑변 맞춤 확인
+            if (parsedBase !== currentBase) {
+                streak = 0;
+                updateScoreboard();
+                feedbackBox.className = "p-3 rounded-xl text-center font-bold text-xs bg-rose-100 text-rose-800 border border-rose-200 transition-all";
+                feedbackMsg.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> 밑변의 눈금 수가 올바르지 않습니다. 다시 세어 보세요.`;
+                showModal("오답입니다", "모눈의 가로 칸수(밑변)를 다시 정밀하게 확인해 보세요.", "error");
+                return;
+            }
+
+            // 2단계: 높이 맞춤 확인
+            if (parsedHeight !== currentHeight) {
+                streak = 0;
+                updateScoreboard();
+                feedbackBox.className = "p-3 rounded-xl text-center font-bold text-xs bg-rose-100 text-rose-800 border border-rose-200 transition-all";
+                feedbackMsg.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> 높이의 눈금 수가 올바르지 않습니다. 다시 세어 보세요.`;
+                showModal("오답입니다", "모눈의 세로 높이(수직 높이)를 다시 조심히 측정해 보세요.", "error");
+                return;
+            }
+
+            // 3단계: 최종 넓이 곱셈 확인
+            if (parsedArea !== correctArea) {
+                streak = 0;
+                updateScoreboard();
+                feedbackBox.className = "p-3 rounded-xl text-center font-bold text-xs bg-rose-100 text-rose-800 border border-rose-200 transition-all";
+                feedbackMsg.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> 계산된 넓이가 올바르지 않습니다. (밑변 × 높이)`;
+                showModal("넓이 오류", "입력한 밑변과 높이의 곱이 바른지 수식을 점검해 보세요.", "error");
+                return;
+            }
+
+            // 모든 관문 클리어 시
+            solvedCount++;
+            streak++;
+            if (streak > bestStreak) {
+                bestStreak = streak;
+            }
+            updateScoreboard();
+
+            feedbackBox.className = "p-3 rounded-xl text-center font-bold text-xs bg-emerald-100 text-emerald-800 border border-emerald-200 transition-all";
+            feedbackMsg.innerHTML = `<i class="fa-solid fa-circle-check"></i> 훌륭합니다! 밑변 ${currentBase}cm &times; 높이 ${currentHeight}cm = ${correctArea}㎠ 모두 맞았습니다!`;
+            
+            showModal("완전 정답입니다! 🎉", `모든 치수와 연산(넓이 ${correctArea}㎠)을 올바르게 마스터했습니다!\n현재 ${streak}회 연속 정답 행진 중!`, "success");
+        });
+
+        // 초기 시작
+        window.onload = function() {
+            initProblem();
+        };
+    </script>
+</body>
+</html>
